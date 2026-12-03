@@ -145,7 +145,18 @@ function parseYaml(text: string): YamlValue {
       const key = content.slice(0, colonIdx).trim();
       const afterColon = content.slice(colonIdx + 1).trim();
       idx++;
-      if (afterColon === "") {
+      if (afterColon === "|" || afterColon === "|+") {
+        // literal block scalar — collect indented lines and join with newlines
+        if (idx >= cleaned.length || cleaned[idx].indent <= indent) { obj[key] = ""; continue; }
+        const blockIndent = cleaned[idx].indent;
+        const blockLines: string[] = [];
+        while (idx < cleaned.length && cleaned[idx].indent >= blockIndent) {
+          const bl = cleaned[idx];
+          blockLines.push(" ".repeat(bl.indent - blockIndent) + bl.content);
+          idx++;
+        }
+        obj[key] = blockLines.join("\n") + "\n";
+      } else if (afterColon === "") {
         // nested block
         obj[key] = parseBlock(indent);
       } else {
@@ -191,7 +202,18 @@ function parseYaml(text: string): YamlValue {
           const k2 = nl.content.slice(0, ci).trim();
           const v2 = nl.content.slice(ci + 1).trim();
           idx++;
-          if (v2 === "") obj[k2] = parseBlock(nl.indent);
+          if (v2 === "|" || v2 === "|+") {
+            if (idx < cleaned.length && cleaned[idx].indent > nl.indent) {
+              const blockIndent = cleaned[idx].indent;
+              const blockLines: string[] = [];
+              while (idx < cleaned.length && cleaned[idx].indent >= blockIndent) {
+                const bl = cleaned[idx];
+                blockLines.push(" ".repeat(bl.indent - blockIndent) + bl.content);
+                idx++;
+              }
+              obj[k2] = blockLines.join("\n") + "\n";
+            } else { obj[k2] = ""; }
+          } else if (v2 === "") obj[k2] = parseBlock(nl.indent);
           else obj[k2] = parseScalar(v2);
         }
         arr.push(obj);
